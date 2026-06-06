@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div style="margin-bottom:30px; animation:fadeIn .8s ease-out;">
+    <h2 style="margin:0; color:#1e293b; font-size:24px; font-weight:800;">Dataset Analysis</h2>
+    <p style="margin:5px 0 0; color:#64748b; font-size:14px;">Feature correlations, distributions & clinical reference ranges</p>
+</div>
+
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:25px; margin-bottom:25px;">
+
+    <!-- Reference Ranges -->
+    <div class="card" style="padding:25px; border-radius:20px; background:white; border:1px solid #e2e8f0; height:520px; display:flex; flex-direction:column;">
+        <h3 style="font-size:16px; font-weight:800; color:#1e293b; margin-bottom:20px;">
+            <i class="fas fa-clipboard-check" style="color:#ef4444; margin-right:8px;"></i> Clinical Reference Ranges
+        </h3>
+        <div style="display:grid; gap:8px; flex-grow:1; overflow-y:auto;">
+            {% for name, limit, icon in stats.normal_ranges %}
+            <div style="padding:11px 15px; background:#f8fafc; border-radius:10px; display:flex; justify-content:space-between; align-items:center; border:1px solid #f1f5f9;">
+                <span style="font-size:12px; font-weight:700; color:#334155; display:flex; align-items:center; gap:10px;">
+                    <i class="fas {{ icon }}" style="color:#ef4444; width:14px;"></i> {{ name }}
+                </span>
+                <span style="font-size:11px; font-weight:800; color:#7f1d1d; background:#fee2e2; padding:2px 8px; border-radius:5px;">{{ limit }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Correlation Matrix -->
+    <div class="card" style="padding:25px; border-radius:20px; background:white; border:1px solid #e2e8f0; height:520px; display:flex; flex-direction:column;">
+        <h3 style="font-size:16px; font-weight:800; color:#1e293b; margin-bottom:20px;">
+            <i class="fas fa-th" style="color:#f59e0b; margin-right:8px;"></i> Feature Correlation Matrix
+        </h3>
+        <div style="flex-grow:1; display:flex; align-items:center; justify-content:center; overflow:auto;">
+            <table style="width:100%; table-layout:fixed; border-collapse:separate; border-spacing:2px; text-align:center;">
+                <thead><tr>
+                    <th style="width:28px;"></th>
+                    {% set feat_short=['age','sex','cp','tbp','chol','fbs','ecg','thal','exg','opk','slp','ca','thl'] %}
+                    {% for s in feat_short %}<th style="color:#94a3b8; font-size:9px; font-weight:700;">{{s}}</th>{% endfor %}
+                </tr></thead>
+                <tbody>
+                    {% for row in stats.corr_matrix %}
+                    <tr>
+                        <td style="font-weight:700; color:#94a3b8; font-size:9px;">{{feat_short[loop.index0] if loop.index0 < feat_short|length else loop.index}}</td>
+                        {% for val in row %}
+                        {% if loop.index0 < 13 %}
+                        <td style="aspect-ratio:1/1; border-radius:3px; font-weight:800; font-size:8px;
+                            background:rgba({% if val >= 0 %}239,68,68{% else %}37,99,235{% endif %},{{ (val|abs * 0.85 + 0.1)|round(2) }});
+                            color:{% if val|abs > 0.45 %}white{% else %}#1e293b{% endif %};
+                            border:1px solid rgba(226,232,240,.4); padding:6px 0;">
+                            {{ "%.2f"|format(val) }}
+                        </td>
+                        {% endif %}
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div style="margin-top:12px; display:flex; justify-content:center; align-items:center; gap:10px;">
+            <div style="width:60px; height:5px; background:linear-gradient(to right,rgba(37,99,235,.2),rgba(37,99,235,1)); border-radius:3px;"></div>
+            <span style="font-size:10px; color:#64748b;">Negative</span>
+            <div style="width:60px; height:5px; background:linear-gradient(to right,rgba(239,68,68,.2),rgba(239,68,68,1)); border-radius:3px;"></div>
+            <span style="font-size:10px; color:#64748b;">Positive</span>
+        </div>
+    </div>
+</div>
+
+<!-- Distribution Charts -->
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:25px;">
+    <div class="card" style="padding:25px; border-radius:20px; background:white; border:1px solid #e2e8f0; height:380px; display:flex; flex-direction:column;">
+        <h3 style="font-size:15px; font-weight:800; color:#1e293b; margin-bottom:20px;">
+            <i class="fas fa-calendar" style="color:#3b82f6; margin-right:8px;"></i> Age Distribution
+        </h3>
+        <div style="flex-grow:1; position:relative;"><canvas id="ageChart"></canvas></div>
+    </div>
+    <div class="card" style="padding:25px; border-radius:20px; background:white; border:1px solid #e2e8f0; height:380px; display:flex; flex-direction:column;">
+        <h3 style="font-size:15px; font-weight:800; color:#1e293b; margin-bottom:20px;">
+            <i class="fas fa-droplet" style="color:#ef4444; margin-right:8px;"></i> Cholesterol Distribution
+        </h3>
+        <div style="flex-grow:1; position:relative;"><canvas id="cholChart"></canvas></div>
+    </div>
+</div>
+
+<script>
+const chartOpts = {
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ display:false } },
+    scales:{
+        y:{ beginAtZero:true, grid:{ color:'#f1f5f9' }, ticks:{ font:{ size:10 }, color:'#64748b' } },
+        x:{ grid:{ display:false }, ticks:{ font:{ size:10 }, color:'#64748b', maxRotation:0 } }
+    }
+};
+new Chart(document.getElementById('ageChart'),{
+    type:'bar',
+    data:{ labels:{{ stats.age_labels|tojson }}, datasets:[{ data:{{ stats.age_data|tojson }}, backgroundColor:'rgba(59,130,246,.75)', borderRadius:5 }] },
+    options: chartOpts
+});
+new Chart(document.getElementById('cholChart'),{
+    type:'line',
+    data:{ labels:{{ stats.dist_labels|tojson }}, datasets:[{ data:{{ stats.dist_data|tojson }}, borderColor:'#ef4444', backgroundColor:'rgba(239,68,68,.1)', fill:true, tension:.4 }] },
+    options: chartOpts
+});
+</script>
+{% endblock %}
